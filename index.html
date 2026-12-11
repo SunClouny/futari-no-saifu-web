@@ -25,7 +25,8 @@ button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:11px 14p
 .ad{max-width:480px;margin:auto;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--sub);padding:6px 14px;background:var(--bg);border-bottom:1px solid var(--line)}.ad a{color:var(--a-text,var(--a));font-weight:700}
 .tabs{max-width:480px;margin:auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:5px 6px 6px}.tabs button{appearance:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-align:center;padding:5px 1px;font-size:11px;line-height:1.15;color:var(--sub);border:0;border-radius:12px;background:transparent;width:100%;min-width:0;min-height:62px;margin:0;white-space:nowrap}.tabs button svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.tabs button span{display:block;max-width:100%;overflow:hidden;text-overflow:clip}.tabs button.on{color:var(--ink);background:var(--nav-active);font-weight:700}.tabs button:focus-visible,.setting-link:focus-visible{outline:3px solid var(--a);outline-offset:2px}
 .sync-status{max-width:480px;margin:-5px auto 8px;padding:0 16px;font-size:11px;color:var(--sub);min-height:18px}.sync-status[data-state=error]{color:#b42318}.sync-status[data-state=loading]{color:var(--a)}
-.upcoming>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;min-height:28px}.upcoming>summary::-webkit-details-marker{display:none}.upcoming .sum-title{font-size:14px;font-weight:700}.upcoming .sum-meta{display:block;font-size:11px;color:var(--sub);font-weight:500}.upcoming[open]>summary{margin-bottom:8px}.amount-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.amount-fields .half{grid-column:1/-1}.amount-fields input::placeholder{color:var(--sub);opacity:.55}
+.summary-card>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;min-height:28px}.summary-card>summary::-webkit-details-marker{display:none}.summary-card .sum-title{font-size:14px;font-weight:700}.summary-card .sum-meta{display:block;font-size:11px;color:var(--sub);font-weight:500}.summary-card[open]>summary{margin-bottom:8px}.daily-spending>summary>b{font-size:20px;white-space:nowrap}.daily-spending>summary>b::after{content:"";display:inline-block;width:6px;height:6px;border:solid var(--sub);border-width:0 2px 2px 0;margin:0 3px 4px 10px;transform:rotate(45deg)}.daily-spending[open]>summary>b::after{transform:rotate(225deg);margin-bottom:0}.daily-spending .record-info{min-width:0;overflow-wrap:anywhere}.daily-spending .l{gap:10px}.daily-spending .l>b{white-space:nowrap}
+.amount-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0}.amount-fields .half{grid-column:1/-1}.amount-fields input::placeholder{color:var(--sub);opacity:.55}
 .amount-result:empty{display:none}.amount-result{margin-top:3px}.amount-result.invalid{color:#b42318}.amount-total{display:flex;justify-content:space-between;align-items:center;margin:4px 0 8px;padding:9px 11px;border-radius:10px;background:var(--bg);font-weight:700}.amount-total b{font-size:18px}
 .amount-entry{display:flex;align-items:stretch;gap:6px}.amount-entry>input{width:0;min-width:0;flex:1}.amount-tools{display:flex;gap:6px;margin:0}.amount-tools button{width:48px;min-height:44px;margin:0;padding:4px;font-size:20px;background:var(--nav-active);color:var(--ink);border:1px solid var(--line)}.amount-tools button:focus-visible{outline:3px solid var(--a);outline-offset:2px}
 .share-setting{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end;margin:10px 0}.share-setting input{margin-top:4px}.share-setting .share-other{padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px}.share-hint{margin:0 0 8px}.share-preview{margin-top:6px}
@@ -204,8 +205,37 @@ function settlementBreakdown(expenseBalance){
   const expense=expenseBalance===0?'差額なし':direction(expenseBalance>0?N.b:N.a,expenseBalance>0?N.a:N.b,Math.abs(expenseBalance));
   return `<div class="settlement-breakdown"><div class="r"><span>支払いの立替</span><b>${expense}</b></div>${lines.join('')}</div>`;
 }
+function dailySpendingContent(day){
+  const entries=S.led.filter(entry=>{
+    if(entry.d!==day)return false;
+    // A reset can save the outstanding balance as a dated ledger entry.
+    const carriedBalance=entry.s==='繰越'&&!entry.fx&&!entry.h
+      && (entry.p==='a'?!entry.a:!entry.b);
+    return !carriedBalance;
+  });
+  const total=entries.reduce((sum,entry)=>sum+entry.a+entry.b+entry.h,0);
+  const rows=entries.map(entry=>`<div class="l r">
+    <div class="record-info">${entry.s}${entry.fx?' <span class="chip">固定費</span>':''}
+      <div class="s">${who(entry.p)}が支払い</div>
+    </div>
+    <b>${Y(entry.a+entry.b+entry.h)}</b>
+  </div>`).join('');
+  return `<summary><span><span class="sum-title">今日いくら使った？</span>
+    <span class="sum-meta">${fdt(day)} · ${entries.length}件</span></span><b>${Y(total)}</b></summary>
+    ${rows||'<p class="s">今日の支払いはまだ記録されていません。</p>'}`;
+}
+function dailySpendingCard(){
+  const day=D();
+  return `<details id="daily-spending" class="c summary-card daily-spending" data-day="${day}">${dailySpendingContent(day)}</details>`;
+}
+function refreshDailySpending(recordsChanged=false){
+  const card=$('daily-spending'),day=D();
+  if(!card||(!recordsChanged&&card.dataset.day===day))return;
+  card.dataset.day=day;
+  card.innerHTML=dailySpendingContent(day);
+}
 function led(){const expense=expenseNet(),n=expense+incomeNet(),pos=50-Math.max(-1,Math.min(1,n/30000))*42,debtor=n>0?N.b:N.a;
-return`<div class="c"><h3>立替の差額</h3>${S.incomes.some(i=>i.person!=='both'&&i.entries.length)?'<div class="s">受け取った収入の分配を含みます。</div>':''}<div class="balance-labels"><span class="A">${N.a}</span><span class="B">${N.b}</span></div><div class="bar"><i style="left:${pos}%"></i></div>
+return`${dailySpendingCard()}<div class="c"><h3>立替の差額</h3>${S.incomes.some(i=>i.person!=='both'&&i.entries.length)?'<div class="s">受け取った収入の分配を含みます。</div>':''}<div class="balance-labels"><span class="A">${N.a}</span><span class="B">${N.b}</span></div><div class="bar"><i style="left:${pos}%"></i></div>
 <div class="big">${Math.round(n)==0?'ぴったり':Y(Math.abs(n))}</div><div class="s">${Math.round(n)==0?'精算する差額はありません':`<b>${debtor}</b>から<b>${n>0?N.a:N.b}</b>に渡すと精算できます。`}</div>${settlementBreakdown(expense)}</div>${autoNotice()}
 <div class="c"><h3>支払いを記録</h3><div class="g"><div><label for="ls">お店・品目</label><input id="ls"></div><div><label id="ldl" for="ld">日付 ${fdt(D())}</label><input id="ld" type="date" style="min-width:0" oninput="recordDateChanged('l')" value="${D().replace(/\//g,'-')}"></div></div>${payerButtons('l')}
 <label class="split-choice"><input type="checkbox" id="split-choice" aria-controls="split-fields" onchange="toggleSplit()">按分にする</label>
@@ -879,7 +909,7 @@ if(c)S.led.sort(byd);return c}
 function upc(){const t=new Date();t.setHours(0,0,0,0);const L=(y,m)=>new Date(y,m+1,0).getDate(),lim=new Date(t.getFullYear(),t.getMonth()+1,t.getDate());
 const u=S.fx.filter(f=>!f.off).map(f=>{for(let k=0;k<3;k++){const y=t.getFullYear(),m=t.getMonth()+k,x=new Date(y,m,Math.min(f.d,L(y,m)));if(x>t)return{f,x}}}).filter(o=>o&&o.x<=lim).sort((a,b)=>a.x-b.x);
 if(!u.length)return'';
-return`<details class="c upcoming"><summary><span><span class="sum-title">今後1か月の固定費</span><span class="sum-meta">${u.length}件の予定・タップして内訳</span></span><b>${Y(u.reduce((n,o)=>n+o.f.v,0))}</b></summary>${u.slice(0,5).map(({f,x})=>`<div class="l r"><div class="r" style="justify-content:flex-start;gap:10px">${dtb(x.getFullYear()+'/'+p2(x.getMonth()+1)+'/'+p2(x.getDate()))}<div>${nm(f.n)}<div class="s">あと${Math.round((x-t)/864e5)}日｜${f.p=='h'?'ふたりで負担':who(f.p)+'のみ'}｜払う人 ${who(f.q)}</div></div></div><b>${Y(f.v)}</b></div>`).join('')}${u.length>5?`<div class="l" style="text-align:center"><a onclick="go(4)" style="color:var(--a-text,var(--a));font-weight:700">ほか${u.length-5}件（固定費タブ）›</a></div>`:''}<div class="s" style="margin-top:6px">支払日を過ぎてアプリを開くと、支出に自動で記録します。</div></details>`}
+return`<details class="c summary-card"><summary><span><span class="sum-title">今後1か月の固定費</span><span class="sum-meta">${u.length}件の予定・タップして内訳</span></span><b>${Y(u.reduce((n,o)=>n+o.f.v,0))}</b></summary>${u.slice(0,5).map(({f,x})=>`<div class="l r"><div class="r" style="justify-content:flex-start;gap:10px">${dtb(x.getFullYear()+'/'+p2(x.getMonth()+1)+'/'+p2(x.getDate()))}<div>${nm(f.n)}<div class="s">あと${Math.round((x-t)/864e5)}日｜${f.p=='h'?'ふたりで負担':who(f.p)+'のみ'}｜払う人 ${who(f.q)}</div></div></div><b>${Y(f.v)}</b></div>`).join('')}${u.length>5?`<div class="l" style="text-align:center"><a onclick="go(4)" style="color:var(--a-text,var(--a));font-weight:700">ほか${u.length-5}件（固定費タブ）›</a></div>`:''}<div class="s" style="margin-top:6px">支払日を過ぎてアプリを開くと、支出に自動で記録します。</div></details>`}
 const SB_URL='https://hxlrlenxffipycvpazvg.supabase.co',SB_KEY='sb_publishable_VJCbzgCgsL-rBJWJ2fOjrA_eQQ2vnSV';
 let sb=null,AUTH_MODE='login',RECOVERY=0,SY={last:{},busy:0,q:0,ok:'',err:'',ready:0,ch:null,email:'',hid:'',code:'',accountMsg:'',deleteOpen:0,conflict:false,sending:{},versions:{}};
 const jd=o=>JSON.stringify(o,(k,v)=>v&&typeof v=='object'&&!Array.isArray(v)?Object.keys(v).sort().reduce((r,x)=>(r[x]=v[x],r),{}):v),hm=()=>{const t=new Date();return p2(t.getHours())+':'+p2(t.getMinutes())},mk=e=>e.d?e.d.slice(0,7).replace('/','-'):'none',typing=()=>{const a=document.activeElement;return a&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)};
@@ -905,9 +935,9 @@ const rowDoc=r=>({id:r.key.split('/')[1],data:()=>r.data,updated_at:r.updated_at
 function syRows(rows){let ch=0;['sync','ledger','loan','income'].forEach(p=>{if(syApply(rows.filter(r=>r.key.startsWith(p+'/')).map(rowDoc),p))ch=1});return ch}
 function preserveLocalHouseholdSnapshot(remoteDocs){const local=shared(),meaningful=S.incomes.length||S.loans.length||S.led.length||S.it.length||S.as.length||S.fx.length||(S.pk||[]).length||(S.share||[]).length||N.a!=='ひとり目'||N.b!=='ふたり目'||S.goal!==2000000||S.day!==25||Object.keys(S.colors||{}).length||jd(S.acc)!==jd({a:DEF.slice(),b:DEF.slice()});if(!meaningful)return true;const remote=new Map(remoteDocs.map(row=>[row.key,row.data]));if(remote.size===Object.keys(local).length&&Object.keys(local).every(key=>remote.has(key)&&jd(remote.get(key))===jd(local[key])))return true;const snapshot=JSON.stringify({S,N}),canonical=jd(local);let hash=2166136261;for(let i=0;i<canonical.length;i++)hash=Math.imul(hash^canonical.charCodeAt(i),16777619);let key='fns-recovery-'+(CACHE_HID||'unknown')+'-'+(hash>>>0).toString(16);try{const existing=localStorage.getItem(key);if(existing&&existing!==snapshot)key+='-'+Date.now()+'-'+Math.random().toString(36).slice(2);localStorage.setItem(key,snapshot);return localStorage.getItem(key)===snapshot}catch(e){return false}}
 async function syPull(init){const{data,error}=await sb.from('docs').select('key,data,updated_at').eq('household_id',SY.hid);if(error){SY.err='読み込めませんでした（'+(error.message||error.code)+'）';syStat(SY.err);return false}
-if(init){if(!preserveLocalHouseholdSnapshot(data)){SY.err='端末の記録を退避できませんでした。同期を停止しています';syStat(SY.err);return false}S=newHouseholdState();N={a:'ひとり目',b:'ふたり目'};SY.last={};SY.versions={};LED_EDIT=null;AM='';DR={};NC=0;UAC=0}const ch=syRows(data);nfx();if(!init&&ch){if(!typing())R(1)}if(SY.conflict){syStat(SY.err);return false}SY.err='';syStat('同期済み '+hm());return true}
+if(init){if(!preserveLocalHouseholdSnapshot(data)){SY.err='端末の記録を退避できませんでした。同期を停止しています';syStat(SY.err);return false}S=newHouseholdState();N={a:'ひとり目',b:'ふたり目'};SY.last={};SY.versions={};LED_EDIT=null;AM='';DR={};NC=0;UAC=0}const ch=syRows(data);nfx();if(!init&&ch){if(typing())refreshDailySpending(true);else R(1)}if(SY.conflict){syStat(SY.err);return false}SY.err='';syStat('同期済み '+hm());return true}
 async function syStart(){if(!await syPull(1))return false;let guard;try{guard=await sb.rpc('sync_docs_enforced',{p_household_id:SY.hid})}catch(e){guard={error:e}}if(!guard||guard.error||guard.data!==true){SY.err='同期の安全設定を確認できません。読み込みを停止しました';syStat(SY.err);return false}SY.ready=1;if(SY.ch)sb.removeChannel(SY.ch);
-SY.ch=sb.channel('docs-sync').on('postgres_changes',{event:'*',schema:'public',table:'docs',filter:'household_id=eq.'+SY.hid},p=>{const r=p.new;if(!r||!r.key)return;if(syRows([r])){nfx();if(!typing())R(1)}syStat('同期済み '+hm())}).subscribe(st=>{if(st=='CHANNEL_ERROR'||st=='TIMED_OUT')syStat('リアルタイム接続が切れました。再読み込みしてください')});return true}
+SY.ch=sb.channel('docs-sync').on('postgres_changes',{event:'*',schema:'public',table:'docs',filter:'household_id=eq.'+SY.hid},p=>{const r=p.new;if(!r||!r.key)return;if(syRows([r])){nfx();if(typing())refreshDailySpending(true);else R(1)}syStat('同期済み '+hm())}).subscribe(st=>{if(st=='CHANNEL_ERROR'||st=='TIMED_OUT')syStat('リアルタイム接続が切れました。再読み込みしてください')});return true}
 function authRender(prefill=''){const v=$('authView');if(!v)return;const email=E(prefill||($('lgE')&&$('lgE').value)||'');
 if(AUTH_MODE=='signupSent'){v.innerHTML=`<div class="c"><h3>確認メールを送りました</h3><p class="s" style="margin:0">メールに届いた確認リンクを開くと登録が完了します。確認後、この画面に戻って家計を作成してください。</p><button class="auth-link" style="background:none;color:var(--a-text,var(--a));margin-left:auto;margin-right:auto" onclick="authMode('login')">ログイン画面へ戻る</button></div>`;return}
 if(AUTH_MODE=='recovery'){v.innerHTML=`<div class="c"><h3>新しいパスワードを設定</h3><label>新しいパスワード（8文字以上）</label><input id="newPw" type="password" autocomplete="new-password"><label style="display:block;margin-top:8px">新しいパスワード（確認）</label><input id="newPw2" type="password" autocomplete="new-password" onkeydown="if(event.key=='Enter')finishPasswordRecovery()"><button id="recoveryBtn" onclick="finishPasswordRecovery()">パスワードを更新</button></div>`;return}
@@ -916,7 +946,12 @@ function authMode(mode){const email=$('lgE')?$('lgE').value.trim():'';AUTH_MODE=
 function redirectUrl(){return location.origin+location.pathname}
 async function boot(){try{sb=supabase.createClient(SB_URL,SB_KEY)}catch(e){$('lgM').textContent='接続の準備に失敗しました。再読み込みしてください。';return}
 authRender();sb.auth.onAuthStateChange(ev=>{if(ev=='SIGNED_OUT')location.reload();if(ev=='PASSWORD_RECOVERY'){RECOVERY=1;AUTH_MODE='recovery';$('lg').style.display='flex';$('hc').style.display='none';$('lgM').textContent='';authRender()}});
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='visible'&&SY.ready)syPull(0)});
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState!=='visible'||!SY.ready)return;
+  refreshDailySpending();
+  syPull(0);
+});
+setInterval(()=>{if(document.visibilityState==='visible'&&SY.ready)refreshDailySpending()},60_000);
 const{data}=await sb.auth.getSession();if(data&&data.session){if(!RECOVERY)await enter(data.session)}else $('lgM').textContent=''}
 async function enter(s){SY.email=s.user.email;$('authView').style.display='none';$('lgM').textContent='データを読み込み中…';
 const r=await sb.rpc('my_household');if(r.error){$('authView').style.display='block';$('lgM').textContent='家計の情報を読み込めませんでした（'+(r.error.message||r.error.code)+'）';return}
